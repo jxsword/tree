@@ -3,3 +3,12 @@
 tree
 *~
 /work
+
+# Windows (Makefile.win) build + test artifacts
+*.exe
+/build/
+/test/tmp_compat/
+/test/results/
+
+# WorkBuddy project data (not part of the source)
+/.workbuddy/

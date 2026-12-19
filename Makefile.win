@@ -1,0 +1,89 @@
+# Makefile.win - Windows build for tree v2.3.2 (Git Bash + mingw-w64)
+# Uses the gcc found on PATH (default: D:\dvp\mingw64, MinGW-Builds).
+#
+# The upstream Makefile emits .o files into the source root. This file keeps
+# the source tree clean by placing every build artifact under BUILD_DIR.
+#
+# Usage (from Git Bash):
+#   make -f Makefile.win                       # build -> build/tree.exe
+#   make -f Makefile.win CC=clang.exe          # alternate compiler
+#   make -f Makefile.win test                  # build + run full test suite
+#   make -f Makefile.win deps                  # print runtime DLL dependencies
+#   make -f Makefile.win clean                 # remove build/ artifacts
+
+SHELL = /bin/sh
+
+# --- toolchain -------------------------------------------------------------
+# Use gcc from PATH (default: D:\dvp\mingw64). Make predefines CC=cc, so a
+# plain '?=' would never fire; only override when CC is still at its default.
+ifeq ($(origin CC),default)
+CC := gcc
+endif
+TREE_DEST = tree.exe
+VERSION = 2.3.2
+
+# --- directories -----------------------------------------------------------
+BUILD_DIR ?= build
+COMPAT_DIR = compat
+TEST_DIR = test
+RESULTS_DIR = $(TEST_DIR)/results
+
+SRCS = color.c file.c filter.c hash.c html.c info.c json.c list.c \
+       strverscmp.c tree.c unix.c util.c xml.c
+OBJS = $(addprefix $(BUILD_DIR)/,$(SRCS:.c=.o))
+COMPAT_SRC = $(COMPAT_DIR)/compat.c
+COMPAT_OBJ = $(BUILD_DIR)/compat.o
+EXE = $(BUILD_DIR)/$(TREE_DEST)
+
+# --- flags -----------------------------------------------------------------
+# -I compat          : make #include <pwd.h>/<grp.h>/<langinfo.h> resolve to shims
+# -include unix_compat.h : inject missing types/macros into every translation unit
+CFLAGS ?= -O2 -std=c11 -Wall -Wextra
+CFLAGS += -DLARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 \
+          -I$(COMPAT_DIR) -include $(COMPAT_DIR)/unix_compat.h
+LDFLAGS ?=
+
+# --- targets ---------------------------------------------------------------
+.PHONY: all test deps clean help
+
+all: $(EXE)
+
+$(EXE): $(OBJS) $(COMPAT_OBJ)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(COMPAT_OBJ)
+
+$(BUILD_DIR)/%.o: %.c tree.h $(COMPAT_DIR)/unix_compat.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(COMPAT_OBJ): $(COMPAT_SRC) $(COMPAT_DIR)/unix_compat.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+test:
+	@mkdir -p $(RESULTS_DIR)
+	@echo "=== make -f Makefile.win CC=$(CC) clean ===" > $(RESULTS_DIR)/build.log
+	@$(MAKE) -f Makefile.win CC="$(CC)" clean >> $(RESULTS_DIR)/build.log 2>&1
+	@echo "" >> $(RESULTS_DIR)/build.log
+	@echo "=== make -f Makefile.win CC=$(CC) all ===" >> $(RESULTS_DIR)/build.log
+	@$(MAKE) -f Makefile.win CC="$(CC)" all >> $(RESULTS_DIR)/build.log 2>&1
+	@echo "" >> $(RESULTS_DIR)/build.log
+	@echo "=== toolchain ===" >> $(RESULTS_DIR)/build.log
+	@$(CC) --version >> $(RESULTS_DIR)/build.log 2>&1
+	@echo "Build log written to $(RESULTS_DIR)/build.log"
+	bash $(TEST_DIR)/run-tests.sh "$(EXE)" "$(RESULTS_DIR)" "$(CC)"
+
+deps: $(EXE)
+	@echo "=== objdump -p $(EXE) : DLL dependencies ==="
+	objdump -p $(EXE) | grep -i "DLL Name"
+	@echo "=== ldd $(EXE) : resolved runtime libraries ==="
+	ldd $(EXE)
+
+clean:
+	rm -rf $(BUILD_DIR)
+
+help:
+	@echo "tree $(VERSION) Windows build targets:"
+	@echo "  all    - build $(EXE)          (default)"
+	@echo "  test   - build + run test suite, archive results to $(RESULTS_DIR)/"
+	@echo "  deps   - list runtime DLL dependencies of $(EXE)"
+	@echo "  clean  - remove $(BUILD_DIR)/"

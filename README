@@ -1,6 +1,29 @@
   Please read the INSTALL file for installation instructions, particularly if
 you are installing on a non-Linux machine.
 
+--------------------------------------------------------------------------
+WINDOWS BUILD (windows branch)
+  Upstream tree targets POSIX systems. This branch adds an isolated Windows
+  build for Git Bash + mingw-w64. The build uses gcc from PATH (default:
+  D:\dvp\mingw64, MinGW-Builds gcc 16.2.0); MSYS2 ucrt64 was also verified.
+  No upstream C source is modified: a thin compat layer under compat/
+  supplies the missing POSIX types, macros and symbols, and auto-selects
+  box-drawing characters to match the Windows console code page
+  (CP936/932/949/950/65001); set TREE_CHARSET to override.
+  cmd: use CP936 (default) for fully correct output. pwsh with a UTF-8
+  profile: temporarily set [Console]::OutputEncoding to GBK around tree
+  calls (covers console display AND pipe capture). See
+  docs/windows-build.md section 8.
+
+    make -f Makefile.win                 # build -> build/tree.exe
+    make -f Makefile.win test            # build + run test suite
+    make -f Makefile.win deps            # list runtime DLL dependencies
+    make -f Makefile.win clean           # remove build/ artifacts
+
+  All object files and the exe go to build/, keeping the source root clean.
+  See docs/windows-build.md for scope, limitations and test results.
+--------------------------------------------------------------------------
+
   This is a handy little utility to display a tree view of directories that
 I wrote some time ago and just added color support to.  I've decided that
 since no one else has done something similar I would go ahead and release
